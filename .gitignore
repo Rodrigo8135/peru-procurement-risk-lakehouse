@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# Secrets
+.env
+
+# Data (lives in ~/data, never in the repo)
+data/
+*.zip
+*.parquet
+
+# Spark / Delta local artifacts
+spark-warehouse/
+metastore_db/
+derby.log
+spark-events/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
