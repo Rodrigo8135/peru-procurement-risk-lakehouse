@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download today's SUNAT padron snapshot and load it into bronze.
+# Download today's SUNAT padron snapshot, load it into bronze and update the silver SCD2 history.
 set -euo pipefail
 
 PROJECT_DIR="$HOME/projects/peru-procurement-risk-lakehouse"
@@ -23,4 +23,5 @@ fi
 cd "$PROJECT_DIR"
 source .venv/bin/activate
 python -m lakehouse.bronze.sunat_padron "$ZIP"
+python -m lakehouse.silver.sunat_supplier
 echo "=== $(date) done ==="
