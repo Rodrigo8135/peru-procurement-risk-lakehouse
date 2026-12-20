@@ -2,7 +2,8 @@
 
 from datetime import date
 
-from lakehouse.silver.sunat_supplier import apply_scd2, clean_snapshot
+from lakehouse.bronze.sunat_padron import BRONZE_TABLE
+from lakehouse.silver.sunat_supplier import DIM_TABLE, apply_scd2, clean_snapshot, run_silver
 
 BRONZE_COLS = ["ruc", "razon_social", "estado", "condicion_domicilio", "ubigeo"]
 DAY_1 = date(2026, 12, 18)
@@ -88,3 +89,22 @@ def test_apply_scd2_tracks_history_and_is_idempotent(spark, tmp_path):
     assert b_versions["NO HALLADO"]["valid_from"] == DAY_2
     assert b_versions["NO HALLADO"]["valid_to"] is None
     assert b_versions["NO HALLADO"]["is_current"] is True
+
+
+def test_run_silver_processes_pending_snapshots_only_once(spark, tmp_path):
+    root = tmp_path / "lakehouse"
+    rows = [
+        ("20000000001", "EMPRESA A SAC", "ACTIVO", "HABIDO", "150101", DAY_1),
+        ("20000000001", "EMPRESA A SAC", "ACTIVO", "NO HALLADO", "150101", DAY_2),
+    ]
+    bronze = spark.createDataFrame(rows, [*BRONZE_COLS, "snapshot_date"])
+    bronze.write.format("delta").partitionBy("snapshot_date").save(str(root / BRONZE_TABLE))
+
+    first_run = run_silver(spark, root)
+    second_run = run_silver(spark, root)
+
+    assert first_run == [DAY_1, DAY_2]  # processed in date order
+    assert second_run == []  # watermark says everything is done
+    dim = spark.read.format("delta").load(str(root / DIM_TABLE))
+    assert dim.count() == 2
+    assert dim.filter("is_current").collect()[0]["condicion_domicilio"] == "NO HALLADO"
