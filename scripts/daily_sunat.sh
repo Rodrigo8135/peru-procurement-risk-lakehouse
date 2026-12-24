@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download today's SUNAT padron snapshot, load bronze, check it, update silver and check it.
+# Daily job: SUNAT snapshot (bronze + checks + silver + checks), then refresh recent OECE months in bronze.
 set -euo pipefail
 
 PROJECT_DIR="$HOME/projects/peru-procurement-risk-lakehouse"
@@ -26,4 +26,5 @@ python -m lakehouse.bronze.sunat_padron "$ZIP"
 python -m lakehouse.quality.checks bronze
 python -m lakehouse.silver.sunat_supplier
 python -m lakehouse.quality.checks silver
+python -m lakehouse.bronze.oece
 echo "=== $(date) done ==="
