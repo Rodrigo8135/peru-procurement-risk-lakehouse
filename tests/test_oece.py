@@ -5,7 +5,13 @@ from datetime import date
 
 import pytest
 
-from lakehouse.bronze.oece import TABLES, ingest_month_zip, months_to_refresh, normalize_columns
+from lakehouse.bronze.oece import (
+    DEFAULT_LOOKBACK_MONTHS,
+    TABLES,
+    ingest_month_zip,
+    months_to_refresh,
+    normalize_columns,
+)
 
 SAMPLE_FILES = {
     "releases.csv": "ocid,releases/0/date\nocds-1,2026-12-23T10:00:00-05:00\n",
@@ -33,6 +39,12 @@ def make_month_zip(path, files=SAMPLE_FILES):
 
 def test_months_to_refresh_crosses_year_boundary():
     assert months_to_refresh(date(2027, 1, 15), 3) == [(2026, 11), (2026, 12), (2027, 1)]
+
+
+def test_default_lookback_covers_awards_made_eleven_months_later():
+    months = months_to_refresh(date(2026, 12, 25), DEFAULT_LOOKBACK_MONTHS)
+
+    assert (2026, 1) in months
 
 
 def test_normalize_columns_removes_prefix_and_slashes(spark):

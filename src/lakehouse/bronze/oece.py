@@ -23,7 +23,8 @@ logger = logging.getLogger(__name__)
 
 BASE_URL = "https://contratacionesabiertas.oece.gob.pe/api/v1/file/seace_v3/csv/{year}/{month:02d}"
 USER_AGENT = "peru-procurement-risk-lakehouse/0.1 (+https://github.com/Rodrigo8135)"
-DEFAULT_LOOKBACK_MONTHS = 3
+# A monthly file keeps receiving awards long after its month: up to 11 months later in the 2026 data
+DEFAULT_LOOKBACK_MONTHS = 12
 
 # CSV file inside each monthly ZIP -> bronze table
 TABLES = {
