@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Daily job: SUNAT (bronze + checks + silver + checks), then OECE (bronze + silver + checks).
+# Daily job: SUNAT and OECE (bronze + silver + checks), then gold (award risk + checks).
 set -euo pipefail
 
 PROJECT_DIR="$HOME/projects/peru-procurement-risk-lakehouse"
@@ -29,4 +29,6 @@ python -m lakehouse.quality.checks silver
 python -m lakehouse.bronze.oece
 python -m lakehouse.silver.oece_award
 python -m lakehouse.quality.oece_checks
+python -m lakehouse.gold.award_risk
+python -m lakehouse.quality.gold_checks
 echo "=== $(date) done ==="
