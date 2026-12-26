@@ -21,9 +21,11 @@ Awards to companies dated 16–24 December 2026 (data as of 26 December 2026):
 
 - **3 of 1,207 awards** went to a company with a warning sign that day: two whose address SUNAT could not verify (`NO HALLADO`) and one with an inactive tax ID.
 - **Two of those three companies had left that status two days later.** A check against today's registry would find only one of the three cases. This is why the history matters.
-- One more company was clean when it won a PEN 16.0 M award and showed a warning sign in the 20 December snapshot, two days after the award.
+- One more company was clean when it won a PEN 16.0 M award and showed a warning sign in the 20 December snapshot, two days after the award. It was clean again in the 22 December snapshot.
 
 These are few cases over a few days, so they describe this period only. A warning sign is a reason to look closer, **not evidence of wrongdoing**.
+
+![Dashboard with the results: 1,207 awards, 3 with a warning sign on the award date, 2 of them missed by the current registry](docs/dashboard.png)
 
 ## How it works
 
@@ -54,6 +56,10 @@ The pipeline runs 22 data quality rules along the way. An `error` stops the pipe
 | `no_hallado` | SUNAT could not locate the company at its registered address: an earlier, less serious stage |
 
 The address conditions are defined in [Supreme Decree 041-2006-EF](https://www.sunat.gob.pe/legislacion/codigo/conexas/ds041_06.htm).
+
+## Databricks demo
+
+The full pipeline runs locally. To check that the logic is portable, a small subset (the awards and the history of the companies that won them, without company names) was loaded into Databricks Free Edition. [This notebook](notebooks/databricks_demo.py) repeats the point-in-time join there in SQL and gives the same results. The dashboard above was built on that table.
 
 ## Design decisions
 
@@ -109,7 +115,8 @@ src/lakehouse/
   silver/        supplier history, awards, reprocessing
   gold/          award risk table
   quality/       data quality rules
-scripts/         daily job
+notebooks/       Databricks demo
+scripts/         daily job and data export for the demo
 tests/           67 tests, run on every push
 ```
 
