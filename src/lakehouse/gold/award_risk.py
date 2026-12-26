@@ -10,8 +10,9 @@ from pathlib import Path
 from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as F
 
+from lakehouse.control import get_watermark
 from lakehouse.silver.oece_award import SILVER_TABLE as AWARD_TABLE
-from lakehouse.silver.sunat_supplier import DIM_TABLE
+from lakehouse.silver.sunat_supplier import DIM_TABLE, STEP
 from lakehouse.spark import get_spark
 
 logger = logging.getLogger(__name__)
@@ -38,11 +39,28 @@ def risk_reason(estado: Column, condicion: Column) -> Column:
     )
 
 
-def build_award_risk(awards: DataFrame, dim_supplier: DataFrame, history_start: date) -> DataFrame:
-    """One row per company award since history_start, with the supplier status of that date."""
-    companies = awards.filter(
-        (F.col("supplier_type") == "company") & (F.col("award_date") >= F.lit(history_start))
-    ).withColumnRenamed("supplier_id", "ruc")
+def history_window(spark: SparkSession, lakehouse_root: Path) -> tuple[date, date]:
+    """First and last SUNAT snapshots applied: the only dates with a known supplier status."""
+    dim_supplier = spark.read.format("delta").load(str(lakehouse_root / DIM_TABLE))
+    # The end comes from the watermark: a snapshot without changes adds no rows to the dimension
+    last_snapshot = get_watermark(spark, lakehouse_root, STEP)
+    if last_snapshot is None:
+        raise ValueError("no SUNAT snapshot has been applied yet")
+    return dim_supplier.agg(F.min("valid_from")).first()[0], last_snapshot
+
+
+def eligible_awards(awards: DataFrame, window: tuple[date, date]) -> DataFrame:
+    """Company awards dated inside the SUNAT history (both ends included)."""
+    return awards.filter(
+        (F.col("supplier_type") == "company") & F.col("award_date").between(*window)
+    )
+
+
+def build_award_risk(
+    awards: DataFrame, dim_supplier: DataFrame, window: tuple[date, date]
+) -> DataFrame:
+    """One row per eligible award, with the supplier status of the award date."""
+    companies = eligible_awards(awards, window).withColumnRenamed("supplier_id", "ruc")
 
     versions = dim_supplier.select(
         F.col("ruc").alias("dim_ruc"),
@@ -90,10 +108,10 @@ def run_gold(spark: SparkSession, lakehouse_root: Path) -> None:
     """Rebuild the whole gold table: it is small and later risk signals can change old awards."""
     awards = spark.read.format("delta").load(str(lakehouse_root / AWARD_TABLE))
     dim_supplier = spark.read.format("delta").load(str(lakehouse_root / DIM_TABLE))
-    history_start = dim_supplier.agg(F.min("valid_from")).first()[0]
+    window = history_window(spark, lakehouse_root)
 
     (
-        build_award_risk(awards, dim_supplier, history_start)
+        build_award_risk(awards, dim_supplier, window)
         .write.format("delta")
         .mode("overwrite")
         .save(str(lakehouse_root / GOLD_TABLE))

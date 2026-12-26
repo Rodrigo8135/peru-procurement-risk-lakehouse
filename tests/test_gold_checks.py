@@ -7,14 +7,15 @@ import pytest
 from lakehouse.quality.checks import ERROR, WARN
 from lakehouse.quality.gold_checks import check_award_risk
 
-HISTORY_START = date(2026, 12, 16)
+WINDOW = (date(2026, 12, 16), date(2026, 12, 26))
 IN_HISTORY = date(2026, 12, 20)
 
-# Gold must contain only "a" and "b": "old" is before the history and "c" is a consortium
+# Gold must contain only "a" and "b": the others are outside the history or not a company
 SILVER_AWARDS = [
     ("a", IN_HISTORY, "company"),
     ("b", IN_HISTORY, "company"),
     ("old", date(2026, 12, 15), "company"),
+    ("future", date(2026, 12, 28), "company"),
     ("c", IN_HISTORY, "consortium"),
 ]
 
@@ -24,7 +25,7 @@ def failed_rules(spark, gold, awards=SILVER_AWARDS):
     results = check_award_risk(
         spark.createDataFrame(gold, "award_id string, risk_at_award boolean"),
         spark.createDataFrame(awards, "award_id string, award_date date, supplier_type string"),
-        HISTORY_START,
+        WINDOW,
     )
     return {r.rule: r.severity for r in results if not r.passed}
 
@@ -36,6 +37,7 @@ def failed_rules(spark, gold, awards=SILVER_AWARDS):
         ([("a", False), ("a", False), ("b", False)], {"gold_unique_award": ERROR}),
         ([("a", False)], {"gold_matches_silver": ERROR}),
         ([("a", False), ("b", False), ("old", False)], {"gold_matches_silver": ERROR}),
+        ([("a", False), ("b", False), ("future", False)], {"gold_matches_silver": ERROR}),
         ([("a", False), ("b", None)], {"gold_known_status": WARN}),
         ([("a", False), ("b", True)], {"gold_risk_rate": WARN}),  # 50 % is not plausible
     ],

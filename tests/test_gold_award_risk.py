@@ -6,10 +6,12 @@ from decimal import Decimal
 import pytest
 from pyspark.sql import functions as F
 
+from lakehouse.control import set_watermark
 from lakehouse.gold.award_risk import (
     AWARD_TABLE,
     DIM_TABLE,
     GOLD_TABLE,
+    STEP,
     build_award_risk,
     risk_reason,
     run_gold,
@@ -39,7 +41,7 @@ def build(spark, awards, versions):
     rows = build_award_risk(
         spark.createDataFrame(awards, AWARD_SCHEMA),
         spark.createDataFrame(versions, DIM_SCHEMA),
-        history_start=day(16),
+        window=(day(16), day(26)),
     ).collect()
     return {r["award_id"]: r for r in rows}
 
@@ -94,9 +96,15 @@ def test_award_on_the_day_of_the_change_uses_the_new_version(spark):
 
 
 def test_only_company_awards_inside_the_history_are_kept(spark):
-    awards = [award(16, "in"), award(15, "too_old"), award(20, "consortium", "1860246", "consortium")]
+    awards = [
+        award(15, "too_old"),
+        award(16, "first_day"),
+        award(26, "last_day"),
+        award(28, "future"),  # its SUNAT status is not known yet
+        award(20, "consortium", "1860246", "consortium"),
+    ]
 
-    assert set(build(spark, awards, [version("HABIDO", 16)])) == {"in"}
+    assert set(build(spark, awards, [version("HABIDO", 16)])) == {"first_day", "last_day"}
 
 
 def test_unknown_ruc_is_null_and_not_reported_as_clean(spark):
@@ -106,14 +114,15 @@ def test_unknown_ruc_is_null_and_not_reported_as_clean(spark):
     assert row["risk_after_award"] is False
 
 
-def test_run_gold_is_idempotent(spark, tmp_path):
-    awards = spark.createDataFrame([award(20)], AWARD_SCHEMA)
+def test_run_gold_is_idempotent_and_stops_at_the_last_snapshot(spark, tmp_path):
+    awards = spark.createDataFrame([award(26, "today"), award(28, "future")], AWARD_SCHEMA)
     versions = spark.createDataFrame([version("NO HABIDO", 16)], DIM_SCHEMA)
     awards.write.format("delta").save(str(tmp_path / AWARD_TABLE))
     versions.write.format("delta").save(str(tmp_path / DIM_TABLE))
+    set_watermark(spark, tmp_path, STEP, day(26))  # day 26 had no changes, so only this knows it
 
     run_gold(spark, tmp_path)
     run_gold(spark, tmp_path)
 
     rows = spark.read.format("delta").load(str(tmp_path / GOLD_TABLE)).collect()
-    assert [r["risk_reason"] for r in rows] == ["no_habido"]
+    assert [(r["award_id"], r["risk_reason"]) for r in rows] == [("today", "no_habido")]

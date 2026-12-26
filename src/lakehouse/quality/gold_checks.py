@@ -8,9 +8,8 @@ from datetime import date
 from pathlib import Path
 
 from pyspark.sql import DataFrame
-from pyspark.sql import functions as F
 
-from lakehouse.gold.award_risk import AWARD_TABLE, DIM_TABLE, GOLD_TABLE
+from lakehouse.gold.award_risk import AWARD_TABLE, GOLD_TABLE, eligible_awards, history_window
 from lakehouse.quality.checks import ERROR, WARN, CheckResult, save_results
 from lakehouse.spark import get_spark
 
@@ -20,11 +19,11 @@ LAYER = "gold"
 MAX_RISK_RATE = 0.05  # 5 %: observed 3 of 1,093 awards (0.27 %); a jump suggests a broken join
 
 
-def check_award_risk(gold: DataFrame, awards: DataFrame, history_start: date) -> list[CheckResult]:
+def check_award_risk(
+    gold: DataFrame, awards: DataFrame, window: tuple[date, date]
+) -> list[CheckResult]:
     """Check that gold has exactly the expected company awards and a plausible risk rate."""
-    expected = awards.filter(
-        (F.col("supplier_type") == "company") & (F.col("award_date") >= F.lit(history_start))
-    ).select("award_id")
+    expected = eligible_awards(awards, window).select("award_id")
     gold_ids = gold.select("award_id")
 
     total = gold.count()
@@ -54,12 +53,10 @@ def main() -> None:
 
     spark = get_spark("dq_gold")
     try:
-        gold, awards, dim_supplier = (
-            spark.read.format("delta").load(str(root / table))
-            for table in (GOLD_TABLE, AWARD_TABLE, DIM_TABLE)
+        gold, awards = (
+            spark.read.format("delta").load(str(root / table)) for table in (GOLD_TABLE, AWARD_TABLE)
         )
-        history_start = dim_supplier.agg(F.min("valid_from")).first()[0]
-        results = check_award_risk(gold, awards, history_start)
+        results = check_award_risk(gold, awards, history_window(spark, root))
         save_results(spark, root, results, date.today())
     finally:
         spark.stop()
